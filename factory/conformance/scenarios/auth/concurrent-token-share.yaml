@@ -1,0 +1,16 @@
+id: auth/concurrent-token-share
+title: Ten parallel checks on a cold client share one token exchange
+source: https://github.com/openfga/js-sdk/issues/332
+decision: settled
+requires: [auth.client_credentials]
+server:
+  token:
+    - {status: 200, delay_ms: 300}
+steps:
+  - {call: check, user: "user:anne", parallel: 10}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  token_requests: 1
+  api_requests: 10
+  api_authorization: Bearer factory-token

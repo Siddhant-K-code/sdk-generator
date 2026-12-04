@@ -1,0 +1,15 @@
+id: auth/token-reuse
+title: Two checks on one client share one token exchange
+source: https://openfga.dev/docs/getting-started/setup-sdk-client#using-client-credentials-flow
+decision: settled
+requires: [auth.client_credentials]
+steps:
+  - {call: check, user: "user:anne"}
+  - {call: check, user: "user:bob"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+    - {kind: value, allowed: true}
+  token_requests: 1
+  api_requests: 2
+  api_authorization: Bearer factory-token

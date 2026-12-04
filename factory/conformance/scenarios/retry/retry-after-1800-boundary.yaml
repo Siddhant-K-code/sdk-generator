@@ -1,0 +1,18 @@
+id: retry/retry-after-1800-boundary
+title: A Retry-After of exactly 1800 seconds is honored
+source: https://github.com/openfga/js-sdk/pull/267
+decision: pending
+question: Is 1800 seconds inside the allowed Retry-After range? JS and Python accept values up to and including 1800. Go accepts values below 1800 and falls back to backoff at 1800.
+requires: [auth.client_credentials, retry]
+client:
+  retry: {max_retry: 1, min_wait_ms: 10}
+server:
+  check:
+    - {status: 429, headers: {Retry-After: "1800"}}
+    - {status: 200}
+steps:
+  - {call: check, user: "user:anne", deadline_ms: 2000}
+expect:
+  results:
+    - {kind: timed_out}
+  api_requests: 1

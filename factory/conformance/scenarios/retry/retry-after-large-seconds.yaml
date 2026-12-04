@@ -1,0 +1,21 @@
+id: retry/retry-after-large-seconds
+title: A Retry-After of 60 seconds is honored, not replaced by a short backoff
+source: https://github.com/openfga/python-sdk/pull/340
+decision: settled
+requires: [auth.client_credentials, retry]
+proof:
+  sdk: python
+  ref: 0545cfe2b0fe777e28dd712fade17db3c478637f
+  note: Parent of `openfga/python-sdk#340`. It ignored delay-seconds and retried after the backoff.
+client:
+  retry: {max_retry: 1, min_wait_ms: 10}
+server:
+  check:
+    - {status: 429, headers: {Retry-After: "60"}}
+    - {status: 200}
+steps:
+  - {call: check, user: "user:anne", deadline_ms: 2000}
+expect:
+  results:
+    - {kind: timed_out}
+  api_requests: 1

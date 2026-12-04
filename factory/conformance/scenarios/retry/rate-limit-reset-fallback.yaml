@@ -1,0 +1,19 @@
+id: retry/rate-limit-reset-fallback
+title: Without Retry-After, a 429 waits for X-RateLimit-Reset before retrying
+source: https://github.com/openfga/go-sdk/blob/188667a1ec4793b44387376705467f63ed93b0ee/internal/utils/retryutils/retryutils.go
+decision: pending
+question: Should an SDK wait for X-RateLimit-Reset when Retry-After is absent? Go does. Python defines the header name but does not read it. JS uses backoff.
+requires: [auth.client_credentials, retry]
+client:
+  retry: {max_retry: 1, min_wait_ms: 10}
+server:
+  check:
+    - {status: 429, headers: {X-RateLimit-Reset: "2"}}
+    - {status: 200}
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  api_requests: 2
+  retry_gap_ms: {min: 1800}
