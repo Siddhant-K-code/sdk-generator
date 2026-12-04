@@ -1,0 +1,15 @@
+id: auth/token-denied-401
+title: A 401 from the token endpoint fails the call and sends no API request
+source: https://openfga.dev/docs/getting-started/setup-sdk-client#using-client-credentials-flow
+decision: settled
+requires: [auth.client_credentials]
+server:
+  token:
+    - {status: 401}
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: error, status: 401}
+  token_requests: {min: 1}
+  api_requests: 0

@@ -1,0 +1,19 @@
+id: custom-claims/reserved-keys
+title: Custom claims never override client_id, client_secret, grant_type or audience
+source: https://github.com/openfga/js-sdk/pull/228
+change_id: custom-claims
+decision: settled
+requires: [auth.client_credentials, auth.custom_claims]
+client:
+  custom_claims: {organization: "factory team/one & two", client_id: wrong, client_secret: wrong, grant_type: wrong, audience: wrong}
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  token_form:
+    client_id: factory-client
+    client_secret: factory-secret
+    grant_type: client_credentials
+    audience: factory-audience
+    organization: "factory team/one & two"

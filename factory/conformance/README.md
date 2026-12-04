@@ -1,0 +1,122 @@
+# SDK conformance
+
+One set of behavior scenarios, run against every SDK through a small adapter.
+A scenario says what an SDK must do on the wire: the token request it sends,
+when it reuses a token, how long it waits after a 429. The harness plays the
+token endpoint and the API, drives the SDK through its adapter and checks what
+arrived.
+
+The SDKs stay idiomatic. A scenario checks behavior a user can observe, never
+names or signatures, so each adapter maps it onto the SDK's own API.
+
+## Why the factory needs it
+
+Each acceptance pack proves one port. Conformance shows where the SDKs differ
+before anyone opens an issue, and it gives every port the same test:
+
+- A settled scenario that passes in one SDK and fails or cannot run in another
+  becomes a port request: a `factory:conformance` issue in the lane B form.
+  Add `factory:propagate` and the router starts the port.
+- A pending scenario records an open question. Mixed results show up as drift
+  for maintainers to decide, and never open an issue.
+- The port worker cannot edit the scenarios, the schema or the adapters it is
+  judged by. See [The guard](#the-guard).
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `scenarios/<family>/<name>.yaml` | One behavior. `decision: settled` or `pending`, with the open question |
+| `schema/scenario.schema.json` | The scenario format. The lint checks every file against it |
+| `harness/` | Go: lint, run, matrix, plus the mock token endpoint and API |
+| `adapters/<sdk>/run.sh <checkout>` | Builds an adapter against one SDK checkout and serves the [protocol](protocol.md) |
+
+Adapters exist for Go, Python (async and sync clients) and JS. Java and .NET
+come next. An SDK without an adapter is not in the matrix.
+
+## Run it
+
+```sh
+cd factory/conformance/harness
+go run . lint
+go run . run -adapter "bash ../adapters/go/run.sh /path/to/go-sdk" -out /tmp/go.json
+go run . run -adapter "bash ../adapters/python/run.sh /path/to/python-sdk" -out /tmp/python.json
+go run . matrix -api-pin "$(sed -n 's/^OPEN_API_REF ?= *//p' ../../../Makefile)" \
+  -md /tmp/matrix.md -json /tmp/matrix.json /tmp/go.json /tmp/python.json
+```
+
+`run` takes `-only auth,retry/retry-after-seconds` to pick families or ids and
+`-ref` to record the commit under test. It exits 0 when scenarios fail, since a
+failure is a result. `-require pass` exits 1 unless every selected scenario
+passes. `-require fail` exits 1 if any passes or errors, and counts n/a as a
+failure. Fail on the PR base and pass on the head prove a port the way an
+acceptance pack does.
+
+The JS adapter needs Node 24, the Python adapter needs uv, and the Go adapter
+builds with the SDK's own `go.mod`.
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| pass | The SDK shows the behavior |
+| fail | It does not, or it rejects a valid configuration (an `sdk:` error) |
+| n/a | The SDK lacks a capability the scenario needs |
+| error | The adapter or the harness broke. The cell says nothing about the SDK |
+
+## In CI
+
+`factory-conformance.yml` runs on pull requests that touch this folder, every
+Monday and by hand.
+
+- **Pull requests:** the lint, the harness tests, the guard and a full run.
+  The matrix goes to the job summary.
+- **Weekly:** every SDK with an adapter, on upstream main. The file job opens
+  one `factory:conformance` issue per port request, at most five a run. An
+  issue for the same SDK and change, open or closed, blocks a new one. Close
+  an issue as not planned to stop it.
+- **Manual:** pick upstream or the forks, some SDKs, a ref or some scenarios.
+  A dry run is the default. Only a full run on upstream main files issues, so
+  checking a port branch never opens one.
+
+The run job holds no secret and only reads. The file job runs no SDK or
+harness code. It reads the matrix as data and is the only job that can write
+issues.
+
+## The guard
+
+A pull request that touches the suite fails the guard when:
+
+- a bot, the port worker included, adds, changes or deletes a scenario or the
+  schema, or
+- anyone changes an existing adapter and an existing scenario or the schema in
+  the same PR.
+
+A new adapter with new scenarios passes. Changing what a test means and how
+an SDK is driven through it needs two PRs, each reviewed alone.
+
+## First results
+
+The first run, on 4 December 2026, covered 16 scenarios: go 0.8.4 at
+`188667a1ec47`, js 0.9.8 at `95be346c432a`, python 0.11.0 at `41179df0195c`,
+all on upstream main, with the API at `0ac19aac54f2`.
+
+- All three SDKs pass token reuse, the token form, the 401 on the token
+  endpoint, one shared token across concurrent calls, and Retry-After in
+  seconds.
+- Port requests: `custom-claims` for Go and Python, from JS (source
+  `openfga/js-sdk/pull/228`), and `oauth2-scopes` for JS, from Go and Python
+  (source `openfga/python-sdk/pull/213`).
+- Drift for maintainers:
+  - JS rejects client credentials without an audience. Go and Python accept
+    them. `openfga/js-sdk#503` is open.
+  - Only Go waits for `X-RateLimit-Reset` when Retry-After is absent. JS and
+    Python retried after 14 to 36 ms, against a 1800 ms reset.
+  - Go treats `Retry-After: 1800` as out of range and falls back to backoff.
+    JS and Python wait.
+- No SDK passes three settled custom-claims scenarios yet, so the factory
+  cannot port them.
+
+A proof run on Python at `0545cfe2`, before `openfga/python-sdk/pull/340`,
+fails both `retry/retry-after-large-seconds` variants, and
+`-require fail` exits 0. The same scenarios pass on main.
