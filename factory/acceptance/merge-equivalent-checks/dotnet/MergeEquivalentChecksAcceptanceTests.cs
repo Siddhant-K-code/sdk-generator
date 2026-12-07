@@ -30,13 +30,18 @@ namespace OpenFga.Sdk.Test.FactoryAcceptance {
         private static readonly Regex ModelPath = new Regex("^/stores/[^/]+/authorization-models/[^/]+$");
         private static readonly Regex BatchPath = new Regex("^/stores/[^/]+/batch-check$");
 
+        // Some shared cases nest context 100 and 101 levels deep. System.Text.Json stops at 64 by default.
+        private const int MaxDepth = 256;
+        private static readonly JsonDocumentOptions DeepDocument = new JsonDocumentOptions { MaxDepth = MaxDepth };
+        private static readonly JsonSerializerOptions DeepJson = new JsonSerializerOptions { MaxDepth = MaxDepth };
+
         private static string CasesFile([CallerFilePath] string source = "") =>
             Environment.GetEnvironmentVariable("FACTORY_CASES_FILE") is { Length: > 0 } fromEnv
                 ? fromEnv
                 : Path.Combine(Path.GetDirectoryName(source)!, "equivalent-checks-cases.json");
 
         private static readonly Lazy<List<JsonElement>> Cases = new Lazy<List<JsonElement>>(() => {
-            using var doc = JsonDocument.Parse(File.ReadAllText(CasesFile()));
+            using var doc = JsonDocument.Parse(File.ReadAllText(CasesFile()), DeepDocument);
             return doc.RootElement.GetProperty("cases").EnumerateArray().Select(c => c.Clone()).ToList();
         });
 
@@ -109,9 +114,9 @@ namespace OpenFga.Sdk.Test.FactoryAcceptance {
                     if (request.HttpMethod == "GET" && ModelPath.IsMatch(path)) {
                         Reads++;
                         if (_readStatus == 0) {
-                            var model = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(_model.GetRawText())!;
+                            var model = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(_model.GetRawText(), DeepJson)!;
                             model["id"] = JsonSerializer.SerializeToElement(ModelId);
-                            Reply(context, 200, JsonSerializer.Serialize(new Dictionary<string, object> { ["authorization_model"] = model }));
+                            Reply(context, 200, JsonSerializer.Serialize(new Dictionary<string, object> { ["authorization_model"] = model }, DeepJson));
                         }
                         else if (_readStatus == 403) {
                             Reply(context, 403, "{\"code\":\"forbidden\",\"message\":\"factory: read denied\"}");
@@ -122,7 +127,7 @@ namespace OpenFga.Sdk.Test.FactoryAcceptance {
                     }
                     else if (request.HttpMethod == "POST" && BatchPath.IsMatch(path)) {
                         var result = new Dictionary<string, object>();
-                        using (var doc = JsonDocument.Parse(body)) {
+                        using (var doc = JsonDocument.Parse(body, DeepDocument)) {
                             if (doc.RootElement.TryGetProperty("checks", out var checks)) {
                                 foreach (var check in checks.EnumerateArray()) {
                                     var cid = check.GetProperty("correlation_id").GetString() ?? "";
@@ -349,7 +354,7 @@ namespace OpenFga.Sdk.Test.FactoryAcceptance {
                 })
                 .ToList();
 
-        private static string Show(object? value) => JsonSerializer.Serialize(value);
+        private static string Show(object? value) => JsonSerializer.Serialize(value, DeepJson);
 
         private static void AssertSent(Fixture fixture, List<Want> want, ClientBatchCheckResponse response) {
             Assert.True(fixture.Problems.Count == 0, string.Join("; ", fixture.Problems));

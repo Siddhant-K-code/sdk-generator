@@ -112,30 +112,38 @@ does not depend on the upstream PRs staying open:
 
 Python needs no mirror: the fork's main contains the merged PR and its base.
 
-## Local evidence
+## Evidence
 
 Run on macOS with Python 3.13.15 (uv 0.12.3), Go with the toolchain each
 `go.mod` names (`GOTOOLCHAIN=auto`), Node 26.10.0, OpenJDK 21.0.12 and the
-.NET 9.0.321 SDK running `net8.0`.
+.NET 9.0.321 SDK running `net8.0` (`net9.0` for .NET on `language-pr-752`).
+Cells marked CI come from the first proof run instead.
 
 | SDK | Commit | `language-main` | `language-pr-752` |
 |---|---|---|---|
 | Python | fork main `41179df` (released) | pass, 281 tests (async and sync) | pass, 293 tests |
-| Python | `60caaa5`, base of python-sdk#334 | fail: 137 passed (`off-unchanged` and the file check), 144 failed, every one `option missing` | not run |
+| Python | `60caaa5`, base of python-sdk#334 | fail: 137 passed (`off-unchanged` and the file check), 144 failed, every one `option missing` | CI: 143 passed, 150 failed, every one `option missing` |
 | Go | `93c82ca`, go-sdk#417 head | pass | pass |
 | Go | fork main `99c5068` | fail: `off-unchanged` passes, the 5 change groups fail with `option missing` | the same |
 | JS | `c5264ed`, js-sdk#522 head | pass, 141 tests | pass, 147 tests |
 | JS | fork main `31ddddef` | fail: 69 passed, 72 failed with `option missing` | fail: 72 passed, 75 failed |
-| Java | fork main `98755a6` | fail: 141 tests, 72 failed, every one `option missing` | not run |
-| .NET | fork main `9451acc` | fail: 141 tests, 69 passed, 72 failed, every one `option missing` | not run |
+| Java | fork main `98755a6` | fail: 141 tests, 72 failed, every one `option missing` | CI: 147 tests, 75 failed, every one `option missing` |
+| .NET | fork main `9451acc` | fail: 141 tests, 69 passed, 72 failed, every one `option missing` | fail: 147 tests, 70 passed, 77 failed: 75 `option missing`, and `off-unchanged` for the two deep-context cases (see `contract.md`) |
 
 The proof workflow runs the exact `proof` commits, which use the PR bases for
 Go and JS. Its run summary is the full matrix.
 
-`factory_proof.py run` also ran locally on the two proof bases that the table
-does not cover: Go `fba89d0` on `language-main` (`off-unchanged` passed, the 5
-change groups failed with `option missing`) and JS `6caddee` on
-`language-pr-752`. Both gave `base-fail`.
+`base-fail` means the run failed and printed `option missing` somewhere. It
+does not check that every failure is the missing option. The first proof run
+showed .NET on `language-pr-752` as expected while the .NET test could not
+parse that file (System.Text.Json stops at depth 64): two tests that do not
+read it still printed the text. Reading the counts in the logs caught it.
+Check the counts by hand when an SDK or a case set first joins the proof.
+
+CI on the two proof bases that the table does not cover, on both case sets:
+Go `fba89d0` passed `off-unchanged` and failed the 5 change groups with
+`option missing`. JS `6caddee` ran 141 and 147 tests and failed 72 and 75,
+every one `option missing`.
 
 **Not covered:** .NET `netcoreapp3.1` and `net48`, Python interpreters other
 than 3.13, and the RFC rules listed as out of scope in `contract.md`.

@@ -31,6 +31,16 @@ behaves as it does today.
 The tests for Go, Java and .NET compile against an SDK without the option.
 Every case that needs it then fails with `option missing`.
 
+## Deep context
+
+Two `language-pr-752` cases send context 100 and 101 levels deep. Python, Go,
+JS and Java send them. The .NET SDK at fork main `9451acc` cannot:
+`RequestBuilder.JsonBody` calls `JsonSerializer.Serialize` with default
+options, which stop at depth 64. So `off-unchanged` fails for those two cases
+on .NET even with the option off, and a .NET port must raise that limit before
+`shared-cases` can pass. With `MaxDepth = 256` in `JsonBody`, tried locally,
+both cases pass and every remaining failure is `option missing`.
+
 ## Fake server
 
 Each test starts a local HTTP server on `127.0.0.1` and points the SDK's
