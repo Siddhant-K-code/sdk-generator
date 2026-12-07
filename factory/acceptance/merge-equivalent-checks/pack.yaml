@@ -1,0 +1,61 @@
+# Read by the verify job (factory_verify.py) and the pack proof (factory_proof.py).
+# README.md explains the cases, the sources and the evidence.
+source: openfga/python-sdk/pull/334
+
+# On a base without the option, every failing case prints this text. A base run
+# that passes, or fails without it, means the pack or the base is wrong.
+base_failure_pattern: option missing
+
+# Cases that pass on the base and must keep passing on the head.
+preserve: [off-unchanged]
+
+# Where each runner copies its tests. The verify job rejects a PR that touches
+# these paths.
+fixed_paths:
+  python: test/factory_acceptance/
+  go: factoryacceptance/mergeequivalentchecks/
+  js: factory_acceptance/
+  java: src/test/java/dev/openfga/sdk/factoryacceptance/
+  dotnet: src/OpenFga.Sdk.Test/FactoryAcceptance/
+
+# Shared case files in cases/. The runners read FACTORY_CASE_SET (default
+# language-main). The pack proof runs every entry below with every set.
+case_sets: [language-main, language-pr-752]
+
+# Commits in the factory's forks that show the pack tells the change from its
+# base. `pass`: every case passes. `base-fail`: the run fails, and the failures
+# print base_failure_pattern. The upstream PR heads are mirrored into the forks
+# as upstream-pr/<repo>-<number> branches, so these commits stay fetchable.
+proof:
+  - sdk: python
+    ref: 41179df0195c9397dd0ecc9c03497568f9403813
+    expect: pass
+    label: main, released with python-sdk#334
+  - sdk: python
+    ref: 60caaa51af0172fb4e72ef02264390e0dd613d7e
+    expect: base-fail
+    label: python-sdk#334 base
+  - sdk: go
+    ref: 93c82ca005fba44b4441174c4bca23489b3ae691
+    expect: pass
+    label: go-sdk#417 head (upstream-pr/go-sdk-417)
+  - sdk: go
+    ref: fba89d0a86b31e38b43b02d8d58cb4823b389646
+    expect: base-fail
+    label: go-sdk#417 base, go-sdk#419 head (upstream-pr/go-sdk-419)
+  - sdk: js
+    ref: c5264ed2e8e9328f047cb61adbcf03a2de95323f
+    expect: pass
+    label: js-sdk#522 head (upstream-pr/js-sdk-522)
+  - sdk: js
+    ref: 6caddee8ac5cbbe90e47cc7f15f2e57f2ae2c3f7
+    expect: base-fail
+    label: js-sdk#522 base, js-sdk#523 head (upstream-pr/js-sdk-523)
+  - sdk: java
+    ref: 98755a6f4d854114e2ebe8ddd4b367f6febf6280
+    expect: base-fail
+    label: main, no port yet
+  - sdk: dotnet
+    ref: 9451acc24a115faf327ae68b0de7f48668e369e4
+    expect: base-fail
+    label: main, no port yet
