@@ -68,7 +68,7 @@ sync branch and opens or updates the draft PR.
 | SDK factory watcher | `factory-watch.yml` | Daily, or a manual run (a dry run by default) | Opens a `factory:candidate` issue for each feat or fix PR merged upstream that no factory issue covers |
 | SDK factory API drift | `factory-api-drift.yml` | Weekly, or a manual run | Keeps one `factory:api-drift` issue open while the API is ahead of `OPEN_API_REF` in the Makefile |
 | SDK factory fork sync | `factory-sync-forks.yml` | Daily, or a manual run | Brings the hub, the API fork and each SDK fork up to upstream main. Without `FACTORY_TOKEN` it only reports |
-| SDK factory pack proof | `factory-pack-proof.yml` | Pull requests that touch a pack or the proof code, or a manual run with a change id | Runs each pack on the fork commits in its `proof` list and writes one table: which commits pass and which fail as a base. No secrets, posts nothing |
+| SDK factory pack proof | `factory-pack-proof.yml` | Pull requests that touch a pack or the proof code, or a manual run with a change id | Runs each pack on the fork commits in its `proof` list and writes one table: which commits pass and which fail as a base. A `pins` job checks each SDK's pinned copy of the shared files (`factory_pins.py`). No secrets, posts nothing |
 | SDK factory CI | `factory-ci.yml` | Pull requests and pushes that touch the factory | Unit tests, shellcheck, actionlint, and a check that the lock files are current |
 
 `factory/sdks.yaml` is the registry, and the scripts read it on every run.
@@ -230,11 +230,16 @@ A pack can also list:
   `expect: base-fail`. `factory-pack-proof.yml` runs every entry with every
   case set and fails if any result differs. The proof shows the pack works
   before it judges a factory PR, and a pack change cannot break it unseen.
+- `pins`: where each SDK pins its copy of files that live upstream, such as
+  shared cases or reference code. `factory_pins.py` reads every `pass` commit
+  through the API and checks each copy against the upstream file at its pin.
+  A copy that differs fails. SDKs on different case files, and pins not on
+  upstream main, are warnings (`--strict` fails on them).
 
-`merge-equivalent-checks` is the first pack with both. It judges the BatchCheck
+`merge-equivalent-checks` is the first pack with all three. It judges the BatchCheck
 option that Python released, against the Python release, the open Go and JS
 PRs and their bases, and the Java and .NET mains that have no port yet. Its
-README lists the sources, the case drift between SDKs and the evidence.
+README lists the sources, the pins, the case drift between SDKs and the evidence.
 
 ## Verify
 

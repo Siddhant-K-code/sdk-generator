@@ -14,6 +14,10 @@
   bound and eviction, correlation ID validation, token failures, timeouts and
   cancellation. Each needs its own case. The RFC defines them.
 - **Targets:** Go, JS, Java, .NET. Python is the reference implementation.
+- **Shared Resolve:** Go and JS now take Resolve from `openfga/language` and
+  pin it by commit. The pack tests the client from outside, so it holds
+  whether an SDK writes Resolve or pins the shared one. A Java or .NET port
+  can do either. The pin check in the README covers the pinned copies.
 
 ## Public option per SDK
 

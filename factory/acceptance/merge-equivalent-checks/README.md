@@ -61,8 +61,8 @@ The SDKs do not agree on which cases they run.
 
 | Case set | Source | Cases | Pinned by |
 |---|---|---|---|
-| `language-main` | `openfga/language` main at `752111132263`, unchanged at `95d672369581` | 68 | Python (`LANGUAGE_REF` `41f7834`) and `openfga/language/pull/753` |
-| `language-pr-752` | `openfga/language/pull/752` head `ca93402dfd71` | 71 | Go (`ca93402`) and JS (`86e53d9`, an earlier commit of the same PR with the same file) |
+| `language-main` | `openfga/language` main at `752111132263`, unchanged at `95d672369581` | 68 | Python (`LANGUAGE_REF` `41f7834`) and `openfga/language/pull/753` (head `c9b7068`) |
+| `language-pr-752` | `openfga/language/pull/752` head `2d116b06a16d`, the same file as the earlier head `ca93402dfd71` | 71 | Go (`2d116b0`) and JS (`86e53d9`, an earlier commit of the same PR with the same file) |
 
 The 3 extra cases are `does not merge null and false`, `merges context with a
 value 100 levels deep` and `does not merge context with a value 101 levels
@@ -77,6 +77,39 @@ gh api "repos/openfga/language/contents/tests/data/equivalent-checks-cases.json?
 ```
 
 Then add the name to `case_sets` in `pack.yaml`.
+
+## Pins
+
+The upstream PRs now share more than the cases. Resolve, the code that decides
+which checks are equal, lives in `openfga/language` too, and every SDK pins
+what it copies by commit:
+
+| SDK | Cases | Resolve |
+|---|---|---|
+| Python | `test/data/equivalent-checks-cases.json` at Makefile `LANGUAGE_REF` | its own code |
+| Go | `client/testdata/equivalent-checks-cases.json` at Makefile `LANGUAGE_REF` | the module `github.com/openfga/language/pkg/go/utils/equivalentchecks`, pinned in `go.mod` |
+| JS | `tests/data/equivalent-checks-cases.json` at Makefile `LANGUAGE_REF` | a copy of `pkg/js/util/equivalent-checks` in `internal/equivalent-checks` at Makefile `EQUIVALENT_CHECKS_REF` |
+
+Each SDK's CI checks its own copy against its own pin (`make
+check-equivalent-checks-cases`, and `make check-equivalent-checks-copy` for
+JS). Nothing checks the SDKs against each other. The `pins` section of
+`pack.yaml` describes the layout above, and `factory_pins.py` checks every
+`pass` commit in the proof list:
+
+- every copy matches the upstream file at its pin, byte for byte (Go: `go.sum`
+  has the module's hash, and `go.mod` does not replace it)
+- which case file each SDK tests, by count and hash
+- whether each pin is on `openfga/language` main yet
+
+A copy that differs from its pin fails the check. Different case files and
+pins off main are warnings, because both are normal while the PRs merge in
+order. `--strict` makes them failures, for after the merge.
+
+On 8 December 2026 every copy matched its pin, and the check gave two
+warnings. Python tests 68 cases and Go and JS test 71. Four pins are not on
+`openfga/language` main yet: Go's cases and Resolve (`2d116b0`) and JS's
+cases (`86e53d9`) and Resolve (`c9b7068`). Three SDKs pin three different
+commits for two case files.
 
 ## Using this in a verify job
 
@@ -103,14 +136,17 @@ does not depend on the upstream PRs staying open:
 
 | Fork branch | Commit | Upstream |
 |---|---|---|
-| `openfga-go-sdk` `upstream-pr/go-sdk-417` | `93c82ca005fb` | `openfga/go-sdk/pull/417` head |
-| `openfga-go-sdk` `upstream-pr/go-sdk-419` | `fba89d0a86b3` | `openfga/go-sdk/pull/419` head, the base of 417 |
-| `js-sdk` `upstream-pr/js-sdk-522` | `c5264ed2e8e9` | `openfga/js-sdk/pull/522` head |
+| `openfga-go-sdk` `upstream-pr/go-sdk-417` | `9e43d2c6c2f5` | `openfga/go-sdk/pull/417` head |
+| `openfga-go-sdk` `upstream-pr/go-sdk-419` | `866cfe8e4183` | `openfga/go-sdk/pull/419` head, the base of 417 |
+| `js-sdk` `upstream-pr/js-sdk-522` | `23e8e62f40b7` | `openfga/js-sdk/pull/522` head |
 | `js-sdk` `upstream-pr/js-sdk-523` | `6caddee8ac5c` | `openfga/js-sdk/pull/523` head, the base of 522 |
-| `language` `upstream-pr/language-752` | `ca93402dfd71` | `openfga/language/pull/752` head |
-| `language` `upstream-pr/language-753` | `fc631cd85557` | `openfga/language/pull/753` head |
+| `language` `upstream-pr/language-752` | `2d116b06a16d` | `openfga/language/pull/752` head |
+| `language` `upstream-pr/language-753` | `c9b70680dd9c` | `openfga/language/pull/753` head |
 
-Python needs no mirror: the fork's main contains the merged PR and its base.
+When an upstream PR moves, the old head stays in the fork as
+`upstream-pr-archive/<repo>-<number>-<sha7>`, so older runs stay
+reproducible. The heads above are from 8 December 2026. Python needs no
+mirror: the fork's main contains the merged PR and its base.
 
 ## Evidence
 
@@ -123,9 +159,10 @@ Cells marked CI come from the first proof run instead.
 |---|---|---|---|
 | Python | fork main `41179df` (released) | pass, 281 tests (async and sync) | pass, 293 tests |
 | Python | `60caaa5`, base of python-sdk#334 | fail: 137 passed (`off-unchanged` and the file check), 144 failed, every one `option missing` | CI: 143 passed, 150 failed, every one `option missing` |
-| Go | `93c82ca`, go-sdk#417 head | pass | pass |
+| Go | `9e43d2c`, go-sdk#417 head (8 Dec) | pass, 143 subtests | pass, 149 subtests |
+| Go | `866cfe8`, go-sdk#417 base (8 Dec) | fail: `off-unchanged` passes, the 5 change groups fail with `option missing` | CI |
 | Go | fork main `99c5068` | fail: `off-unchanged` passes, the 5 change groups fail with `option missing` | the same |
-| JS | `c5264ed`, js-sdk#522 head | pass, 141 tests | pass, 147 tests |
+| JS | `23e8e62`, js-sdk#522 head (8 Dec) | pass, 141 tests | pass, 147 tests |
 | JS | fork main `31ddddef` | fail: 69 passed, 72 failed with `option missing` | fail: 72 passed, 75 failed |
 | Java | fork main `98755a6` | fail: 141 tests, 72 failed, every one `option missing` | CI: 147 tests, 75 failed, every one `option missing` |
 | .NET | fork main `9451acc` | fail: 141 tests, 69 passed, 72 failed, every one `option missing` | fail: 147 tests, 70 passed, 77 failed: 75 `option missing`, and `off-unchanged` for the two deep-context cases (see `contract.md`) |

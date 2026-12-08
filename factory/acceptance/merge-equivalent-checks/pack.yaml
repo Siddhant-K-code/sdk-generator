@@ -22,6 +22,30 @@ fixed_paths:
 # language-main). The pack proof runs every entry below with every set.
 case_sets: [language-main, language-pr-752]
 
+# Where each SDK pins its copy of the shared files in openfga/language. Read by
+# the pin check (factory_pins.py), which compares every copy in the `pass`
+# commits below with the upstream file at its pin. ref_var is the Makefile
+# variable that pins the cases. Go pins Resolve in go.mod. JS copies Resolve
+# into its own tree and pins it with a second Makefile variable.
+pins:
+  upstream: openfga/language
+  cases: tests/data/equivalent-checks-cases.json
+  ref_var: LANGUAGE_REF
+  sdks:
+    python:
+      cases: test/data/equivalent-checks-cases.json
+    go:
+      cases: client/testdata/equivalent-checks-cases.json
+      resolve:
+        module: github.com/openfga/language/pkg/go/utils/equivalentchecks
+    js:
+      cases: tests/data/equivalent-checks-cases.json
+      resolve:
+        copy: internal/equivalent-checks
+        from: pkg/js/util/equivalent-checks
+        var: EQUIVALENT_CHECKS_REF
+        skip: [README.md]
+
 # Commits in the factory's forks that show the pack tells the change from its
 # base. `pass`: every case passes. `base-fail`: the run fails, and the failures
 # print base_failure_pattern. The upstream PR heads are mirrored into the forks
@@ -36,15 +60,15 @@ proof:
     expect: base-fail
     label: python-sdk#334 base
   - sdk: go
-    ref: 93c82ca005fba44b4441174c4bca23489b3ae691
+    ref: 9e43d2c6c2f5783704310ad38716c8dea32a8c2b
     expect: pass
     label: go-sdk#417 head (upstream-pr/go-sdk-417)
   - sdk: go
-    ref: fba89d0a86b31e38b43b02d8d58cb4823b389646
+    ref: 866cfe8e4183af5de0ba3a3868088bafb8826b5b
     expect: base-fail
     label: go-sdk#417 base, go-sdk#419 head (upstream-pr/go-sdk-419)
   - sdk: js
-    ref: c5264ed2e8e9328f047cb61adbcf03a2de95323f
+    ref: 23e8e62f40b7aba7da3a58c0ae034d0bb224afa6
     expect: pass
     label: js-sdk#522 head (upstream-pr/js-sdk-522)
   - sdk: js

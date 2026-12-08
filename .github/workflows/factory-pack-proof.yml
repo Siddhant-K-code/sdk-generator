@@ -7,6 +7,10 @@ name: SDK factory pack proof
 # report job writes one table to the run summary and fails if any job gave
 # another result.
 #
+# The pins job reads each `pass` commit's pinned copy of the shared files (the
+# pack's `pins` section) through the API and checks it against the upstream
+# file at the pin. It also warns when SDKs test different case files.
+#
 # The prove jobs run SDK code at fixed commits. No job gets a secret or writes
 # anywhere: the proof posts nothing.
 
@@ -15,6 +19,7 @@ on:
     paths:
       - "factory/acceptance/**"
       - "factory/scripts/factory_proof.py"
+      - "factory/scripts/factory_pins.py"
       - "factory/scripts/factory_verify.py"
       - "factory/scripts/factory_lib.py"
       - "factory/sdks.yaml"
@@ -52,6 +57,29 @@ jobs:
         env:
           CHANGE_ID: ${{ inputs.change_id }}
         run: python3 factory/scripts/factory_proof.py plan --change-id "$CHANGE_ID"
+
+  pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads public files only. The token is the job's own read-only token.
+      - name: Check each SDK's pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGE_ID: ${{ inputs.change_id }}
+        run: |
+          if [ -n "$CHANGE_ID" ] && ! yq -e '.pins' "factory/acceptance/$CHANGE_ID/pack.yaml" >/dev/null 2>&1; then
+            echo "The pack $CHANGE_ID has no pins section."
+            exit 0
+          fi
+          python3 factory/scripts/factory_pins.py check --change-id "$CHANGE_ID"
 
   prove:
     needs: plan
