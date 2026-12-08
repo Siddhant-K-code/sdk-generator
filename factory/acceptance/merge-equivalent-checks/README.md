@@ -160,7 +160,7 @@ Cells marked CI come from the first proof run instead.
 | Python | fork main `41179df` (released) | pass, 281 tests (async and sync) | pass, 293 tests |
 | Python | `60caaa5`, base of python-sdk#334 | fail: 137 passed (`off-unchanged` and the file check), 144 failed, every one `option missing` | CI: 143 passed, 150 failed, every one `option missing` |
 | Go | `9e43d2c`, go-sdk#417 head (8 Dec) | pass, 143 subtests | pass, 149 subtests |
-| Go | `866cfe8`, go-sdk#417 base (8 Dec) | fail: `off-unchanged` passes, the 5 change groups fail with `option missing` | CI |
+| Go | `866cfe8`, go-sdk#417 base (8 Dec) | fail: `off-unchanged` passes, the 5 change groups fail with `option missing` | CI: the same |
 | Go | fork main `99c5068` | fail: `off-unchanged` passes, the 5 change groups fail with `option missing` | the same |
 | JS | `23e8e62`, js-sdk#522 head (8 Dec) | pass, 141 tests | pass, 147 tests |
 | JS | fork main `31ddddef` | fail: 69 passed, 72 failed with `option missing` | fail: 72 passed, 75 failed |
