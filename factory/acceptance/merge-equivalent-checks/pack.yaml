@@ -1,0 +1,85 @@
+# Read by the verify job (factory_verify.py) and the pack proof (factory_proof.py).
+# README.md explains the cases, the sources and the evidence.
+source: openfga/python-sdk/pull/334
+
+# On a base without the option, every failing case prints this text. A base run
+# that passes, or fails without it, means the pack or the base is wrong.
+base_failure_pattern: option missing
+
+# Cases that pass on the base and must keep passing on the head.
+preserve: [off-unchanged]
+
+# Where each runner copies its tests. The verify job rejects a PR that touches
+# these paths.
+fixed_paths:
+  python: test/factory_acceptance/
+  go: factoryacceptance/mergeequivalentchecks/
+  js: factory_acceptance/
+  java: src/test/java/dev/openfga/sdk/factoryacceptance/
+  dotnet: src/OpenFga.Sdk.Test/FactoryAcceptance/
+
+# Shared case files in cases/. The runners read FACTORY_CASE_SET (default
+# language-main). The pack proof runs every entry below with every set.
+case_sets: [language-main, language-pr-752]
+
+# Where each SDK pins its copy of the shared files in openfga/language. Read by
+# the pin check (factory_pins.py), which compares every copy in the `pass`
+# commits below with the upstream file at its pin. ref_var is the Makefile
+# variable that pins the cases. Go pins Resolve in go.mod. JS copies Resolve
+# into its own tree and pins it with a second Makefile variable.
+pins:
+  upstream: openfga/language
+  cases: tests/data/equivalent-checks-cases.json
+  ref_var: LANGUAGE_REF
+  sdks:
+    python:
+      cases: test/data/equivalent-checks-cases.json
+    go:
+      cases: client/testdata/equivalent-checks-cases.json
+      resolve:
+        module: github.com/openfga/language/pkg/go/utils/equivalentchecks
+    js:
+      cases: tests/data/equivalent-checks-cases.json
+      resolve:
+        copy: internal/equivalent-checks
+        from: pkg/js/util/equivalent-checks
+        var: EQUIVALENT_CHECKS_REF
+        skip: [README.md]
+
+# Commits in the factory's forks that show the pack tells the change from its
+# base. `pass`: every case passes. `base-fail`: the run fails, and the failures
+# print base_failure_pattern. The upstream PR heads are mirrored into the forks
+# as upstream-pr/<repo>-<number> branches, so these commits stay fetchable.
+proof:
+  - sdk: python
+    ref: 41179df0195c9397dd0ecc9c03497568f9403813
+    expect: pass
+    label: main, released with python-sdk#334
+  - sdk: python
+    ref: 60caaa51af0172fb4e72ef02264390e0dd613d7e
+    expect: base-fail
+    label: python-sdk#334 base
+  - sdk: go
+    ref: 9e43d2c6c2f5783704310ad38716c8dea32a8c2b
+    expect: pass
+    label: go-sdk#417 head (upstream-pr/go-sdk-417)
+  - sdk: go
+    ref: 866cfe8e4183af5de0ba3a3868088bafb8826b5b
+    expect: base-fail
+    label: go-sdk#417 base, go-sdk#419 head (upstream-pr/go-sdk-419)
+  - sdk: js
+    ref: 23e8e62f40b7aba7da3a58c0ae034d0bb224afa6
+    expect: pass
+    label: js-sdk#522 head (upstream-pr/js-sdk-522)
+  - sdk: js
+    ref: 6caddee8ac5cbbe90e47cc7f15f2e57f2ae2c3f7
+    expect: base-fail
+    label: js-sdk#522 base, js-sdk#523 head (upstream-pr/js-sdk-523)
+  - sdk: java
+    ref: 98755a6f4d854114e2ebe8ddd4b367f6febf6280
+    expect: base-fail
+    label: main, no port yet
+  - sdk: dotnet
+    ref: 9451acc24a115faf327ae68b0de7f48668e369e4
+    expect: base-fail
+    label: main, no port yet
