@@ -34,6 +34,57 @@ before anyone opens an issue, and it gives every port the same test:
 Adapters exist for Go, Python (async and sync clients) and JS. Java and .NET
 come next. An SDK without an adapter is not in the matrix.
 
+## Write a scenario
+
+People write the scenarios. Each one is a YAML file in this folder, added
+with a normal pull request.
+
+1. Start from something real: an SDK PR, an issue or the docs. Link it in
+   `source`.
+2. Add `scenarios/<family>/<name>.yaml`. The `id` is that path without
+   `.yaml`. On GitHub, open the family folder, then **Add file** and
+   **Create new file**.
+3. Write what happens on the wire: what the fake server answers (`server`),
+   what the client does (`steps`) and what must arrive (`expect`). Name no
+   SDK methods. Each adapter maps the steps onto its own SDK.
+4. Mark it `settled` when maintainers agree on the behavior, so a failing SDK
+   gets a port request. Mark it `pending`, with a `question`, while they
+   don't.
+5. If you know a commit that lacks the behavior, add a `proof`. CI runs the
+   scenario on that commit every time, and it must fail there.
+6. Run `go run . lint` in `harness/`, then open a pull request. The pull
+   request runs the lint, the guard and the full matrix, so its job summary
+   shows how every SDK does on your scenario before anyone merges it.
+
+A skeleton, copied from `retry/retry-after-large-seconds`:
+
+```yaml
+id: retry/your-scenario           # the path under scenarios/, without .yaml
+title: What a correct SDK does, in one sentence
+source: https://github.com/openfga/python-sdk/pull/340
+decision: settled                 # or pending, with a question
+requires: [auth.client_credentials, retry]
+client:
+  retry: {max_retry: 1, min_wait_ms: 10}
+server:                           # the fake API's answers, in order
+  check:
+    - {status: 429, headers: {Retry-After: "60"}}
+    - {status: 200}
+steps:                            # what the client does
+  - {call: check, user: "user:anne", deadline_ms: 2000}
+expect:                           # what must happen, one result per step
+  results:
+    - {kind: timed_out}
+  api_requests: 1
+proof:                            # optional: a commit that lacks the behavior
+  sdk: python
+  ref: 0545cfe2b0fe777e28dd712fade17db3c478637f
+  note: Why the scenario fails on this commit
+```
+
+`schema/scenario.schema.json` lists every field. A bot can't add or change a
+scenario. See [The guard](#the-guard).
+
 ## Run it
 
 ```sh
