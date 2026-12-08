@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/openfga/sdk-generator/factory/conformance/schema/scenario.schema.json",
+  "title": "SDK factory conformance scenario",
+  "description": "One behavior that every SDK should show. Scenarios are human-owned. The harness lint rejects files that do not match.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "source", "decision", "requires", "steps", "expect"],
+  "properties": {
+    "id": {
+      "description": "Path under scenarios/ without the extension, for example retry/retry-after-seconds.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)+$"
+    },
+    "title": { "type": "string", "minLength": 10 },
+    "source": {
+      "description": "Where the behavior comes from: an SDK pull request, an RFC or a spec section.",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "change_id": {
+      "description": "Factory change id for port requests. It picks factory/acceptance/<id>/ when that pack exists.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "decision": {
+      "description": "settled: a failing SDK gets a port request. pending: maintainers have not decided the behavior, so the matrix reports drift only.",
+      "enum": ["settled", "pending"]
+    },
+    "question": {
+      "description": "The open question for a pending scenario.",
+      "type": "string",
+      "minLength": 10
+    },
+    "requires": {
+      "description": "Capabilities the SDK must declare. An SDK without one reports unsupported.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["auth.client_credentials", "auth.scopes", "auth.custom_claims", "retry"] }
+    },
+    "proof": {
+      "description": "A known SDK commit without the behavior. The scenario must fail there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sdk", "ref", "note"],
+      "properties": {
+        "sdk": { "enum": ["go", "js", "python", "java", "dotnet"] },
+        "ref": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "note": { "type": "string" }
+      }
+    },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "credentials": { "enum": ["none", "client_credentials"] },
+        "audience": { "description": "Send the configured audience. Defaults to true.", "type": "boolean" },
+        "scopes": { "description": "Configured scopes. Omit to leave them unset.", "type": "string" },
+        "custom_claims": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "retry": {
+          "description": "Retry settings for the client. Omit it to keep each SDK's defaults.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_retry"],
+          "properties": {
+            "max_retry": { "type": "integer", "minimum": 1, "maximum": 15 },
+            "min_wait_ms": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": { "$ref": "#/$defs/replies" },
+        "check": { "$ref": "#/$defs/replies" }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["call", "user"],
+        "properties": {
+          "call": { "enum": ["check"] },
+          "user": { "type": "string", "pattern": "^[a-z_]+:.+$" },
+          "parallel": { "type": "integer", "minimum": 1, "maximum": 50 },
+          "deadline_ms": { "type": "integer", "minimum": 100, "maximum": 60000 }
+        }
+      }
+    },
+    "expect": {
+      "description": "At least one assertion. A scenario that asserts nothing cannot fail.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "results": {
+          "description": "One entry per step. Every call in a parallel step must match.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": { "enum": ["value", "error", "timed_out"] },
+              "allowed": { "type": "boolean" },
+              "status": { "type": "integer", "minimum": 100, "maximum": 599 }
+            }
+          }
+        },
+        "token_requests": { "$ref": "#/$defs/count" },
+        "api_requests": { "$ref": "#/$defs/count" },
+        "token_form": {
+          "description": "The exact token form. Basic auth credentials count as client_id and client_secret.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string" }
+        },
+        "token_form_absent": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "api_authorization": { "type": "string" },
+        "retry_gap_ms": {
+          "description": "Time between the first and second API request.",
+          "$ref": "#/$defs/count"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "decision": { "const": "pending" } } },
+      "then": { "required": ["question"] }
+    }
+  ],
+  "$defs": {
+    "count": {
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "min": { "type": "integer", "minimum": 0 },
+            "max": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "replies": {
+      "description": "Replies in order. The last one repeats.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+          "delay_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "body": {}
+        }
+      }
+    }
+  }
+}

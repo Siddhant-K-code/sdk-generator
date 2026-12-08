@@ -48,7 +48,7 @@ jobs:
       - name: Shell scripts
         run: |
           shopt -s nullglob
-          files=(factory/scripts/*.sh factory/acceptance/*/*/run.sh)
+          files=(factory/scripts/*.sh factory/acceptance/*/*/run.sh factory/conformance/adapters/*/run.sh)
           if [ "${#files[@]}" -eq 0 ]; then exit 0; fi
           for file in "${files[@]}"; do bash -n "$file"; done
           shellcheck "${files[@]}"

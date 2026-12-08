@@ -1,0 +1,17 @@
+id: auth/token-form-no-audience
+title: A client without an audience gets a token and sends no audience field
+source: https://github.com/openfga/js-sdk/pull/503
+decision: pending
+question: Is the audience optional for client credentials? Go and Python build a client without one, JS rejects the config, and `openfga/js-sdk#503` is open.
+requires: [auth.client_credentials]
+client:
+  audience: false
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  token_form:
+    client_id: factory-client
+    client_secret: factory-secret
+    grant_type: client_credentials

@@ -1,0 +1,19 @@
+id: auth/token-form-scopes
+title: Configured scopes go in the token request as one scope field
+source: https://github.com/openfga/python-sdk/pull/213
+change_id: oauth2-scopes
+decision: settled
+requires: [auth.client_credentials, auth.scopes]
+client:
+  scopes: read:tuples write:tuples
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  token_form:
+    client_id: factory-client
+    client_secret: factory-secret
+    grant_type: client_credentials
+    audience: factory-audience
+    scope: read:tuples write:tuples

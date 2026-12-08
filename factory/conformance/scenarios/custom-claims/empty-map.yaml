@@ -1,0 +1,18 @@
+id: custom-claims/empty-map
+title: An empty custom claims map leaves the token form unchanged
+source: https://github.com/openfga/js-sdk/pull/228
+change_id: custom-claims
+decision: settled
+requires: [auth.client_credentials, auth.custom_claims]
+client:
+  custom_claims: {}
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  token_form:
+    client_id: factory-client
+    client_secret: factory-secret
+    grant_type: client_credentials
+    audience: factory-audience

@@ -1,0 +1,18 @@
+id: retry/retry-after-seconds
+title: A 429 with Retry-After of one second waits about a second, then retries
+source: https://github.com/openfga/js-sdk/pull/267
+decision: settled
+requires: [auth.client_credentials, retry]
+client:
+  retry: {max_retry: 3, min_wait_ms: 10}
+server:
+  check:
+    - {status: 429, headers: {Retry-After: "1"}}
+    - {status: 200}
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  api_requests: 2
+  retry_gap_ms: {min: 900, max: 5000}

@@ -1,0 +1,15 @@
+id: auth/token-form
+title: The token request sends the client credentials form and nothing else
+source: https://openfga.dev/docs/getting-started/setup-sdk-client#using-client-credentials-flow
+decision: settled
+requires: [auth.client_credentials]
+steps:
+  - {call: check, user: "user:anne"}
+expect:
+  results:
+    - {kind: value, allowed: true}
+  token_form:
+    client_id: factory-client
+    client_secret: factory-secret
+    grant_type: client_credentials
+    audience: factory-audience

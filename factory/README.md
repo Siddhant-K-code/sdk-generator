@@ -66,6 +66,7 @@ sync branch and opens or updates the draft PR.
 | SDK factory verify | `factory-verify.yml` | After a worker or sync run, every 6 hours, or a manual run | Runs the checks and the acceptance pack on each open factory PR, labels it, reports, and starts the reviewer on each head that has no review |
 | SDK factory trace | `factory-trace.yml` | After each port worker run, or a manual run with a run id | Reads the run's session log with agent-strace and comments the agent's evidence on each PR the run opened |
 | SDK factory watcher | `factory-watch.yml` | Daily, or a manual run (a dry run by default) | Opens a `factory:candidate` issue for each feat or fix PR merged upstream that no factory issue covers |
+| SDK factory conformance | `factory-conformance.yml` | Weekly, pull requests that touch the suite, or a manual run (a dry run by default) | Runs the shared scenarios against each SDK with an adapter, builds one matrix, and opens a `factory:conformance` issue for each port request |
 | SDK factory API drift | `factory-api-drift.yml` | Weekly, or a manual run | Keeps one `factory:api-drift` issue open while the API is ahead of `OPEN_API_REF` in the Makefile |
 | SDK factory fork sync | `factory-sync-forks.yml` | Daily, or a manual run | Brings the hub, the API fork and each SDK fork up to upstream main. Without `FACTORY_TOKEN` it only reports |
 | SDK factory CI | `factory-ci.yml` | Pull requests and pushes that touch the factory | Unit tests, shellcheck, actionlint, and a check that the lock files are current |
@@ -219,6 +220,17 @@ cannot show that the PR made the change. Name every fixed path with
 safe outputs drop files with those names, and the verify job fails a PR that
 touches `fixed_paths`. `custom-claims` is the first pack. Its README records
 the evidence.
+
+## Conformance
+
+A pack proves one port. `factory/conformance/` runs one set of behavior
+scenarios against every SDK through a small adapter and shows where the SDKs
+differ. A settled scenario that passes in one SDK and fails or cannot run in
+another becomes a `factory:conformance` issue in the lane B form. A pending
+scenario records an open question, and its mixed results go to maintainers as
+drift. Agents cannot edit the scenarios they are judged by. See
+[the conformance README](conformance/README.md) and
+[the adapter protocol](conformance/protocol.md).
 
 ## Verify
 
@@ -494,6 +506,10 @@ You need `gh`, signed in as the owner of the hub and the forks, and
   add it. In the five forks today, only CodeQL asks for one on pull requests:
   it can upload code scanning results. Only start a lane on changes you have
   read.
+- **Conformance runs SDK code without secrets.** The run job checks out an SDK
+  branch and runs it with only a read token. The file job holds `issues: write`,
+  runs no SDK or harness code and reads the matrix as data. The guard fails a
+  bot PR that touches a scenario or the schema.
 - **One port PR per change and SDK.** The router, the sync job and the worker
   each skip an SDK whose fork already has an open port PR for the change.
 - **Cost caps.** Each worker run may spend 600 AI credits, enough for a deep
