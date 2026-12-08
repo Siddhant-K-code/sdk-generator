@@ -3,8 +3,9 @@ name: SDK factory conformance
 # Runs the shared conformance scenarios against each SDK that has an adapter
 # and builds one matrix. Weekly and manual full runs on upstream main open a
 # `factory:conformance` issue for each port request. Pull requests that touch
-# the suite get the lint, the harness tests and the guard. No model calls and
-# no secrets.
+# the suite get the lint, the harness tests and the guard. Every run also runs
+# each scenario with a proof on its known commit without the behavior, where
+# it must fail. No model calls and no secrets.
 
 on:
   schedule:
@@ -53,6 +54,8 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
+      proofs: ${{ steps.proofs.outputs.proofs }}
+      proof_count: ${{ steps.proofs.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,6 +97,10 @@ jobs:
           SDKS: ${{ inputs.sdk }}
           REF: ${{ inputs.ref }}
         run: python3 factory/scripts/factory_conformance.py targets --source "$SOURCE" --sdk "$SDKS" --ref "$REF"
+
+      - name: Pick the proofs
+        id: proofs
+        run: python3 factory/scripts/factory_conformance.py proofs
 
   run:
     needs: check
@@ -179,6 +186,103 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conformance-${{ matrix.sdk }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # A scenario earns trust by failing where the behavior was missing. Each
+  # proof names an upstream commit from before a fix, and the scenario must
+  # fail there. The proof job feeds no issue, so a broken proof cannot file one.
+  proof:
+    needs: check
+    if: needs.check.outputs.proof_count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.proofs) }}
+    name: proof ${{ matrix.id }} on ${{ matrix.sdk }}
+    steps:
+      - name: Checkout the factory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hub
+          persist-credentials: false
+
+      - name: Checkout the SDK before the fix
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          path: sdk
+          persist-credentials: false
+
+      - name: Set up Go for the harness
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: hub/factory/conformance/harness/go.mod
+          cache: false
+
+      - name: Build the harness
+        working-directory: hub/factory/conformance/harness
+        run: go build -o "$RUNNER_TEMP/harness" .
+
+      - name: Set up Go for the SDK
+        if: matrix.sdk == 'go'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: sdk/go.mod
+          cache: false
+
+      - name: Set up Node
+        if: matrix.sdk == 'js'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Set up Python
+        if: matrix.sdk == 'python'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Set up uv
+        if: matrix.sdk == 'python'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+
+      # -require fail exits 1 when the scenario passes or errors on this
+      # commit. The report reads the result either way.
+      - name: Run the scenario before the fix
+        env:
+          SDK: ${{ matrix.sdk }}
+          ID: ${{ matrix.id }}
+          REF: ${{ matrix.ref }}
+          NOTE: ${{ matrix.note }}
+        run: |
+          mkdir -p out
+          status=0
+          "$RUNNER_TEMP/harness" run \
+            -scenarios hub/factory/conformance/scenarios \
+            -schema hub/factory/conformance/schema/scenario.schema.json \
+            -adapter "bash hub/factory/conformance/adapters/$SDK/run.sh sdk" \
+            -ref "$REF" \
+            -only "$ID" \
+            -require fail \
+            -out out/proof.json || status=$?
+          python3 hub/factory/scripts/factory_conformance.py proof-report \
+            --result out/proof.json --id "$ID" --sdk "$SDK" --ref "$REF" --note "$NOTE" || status=1
+          exit "$status"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-${{ strategy.job-index }}
           path: out/
           retention-days: 14
           if-no-files-found: warn

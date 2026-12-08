@@ -76,6 +76,56 @@ class TargetsTest(unittest.TestCase):
         self.assertIn("exactly one SDK", text)
 
 
+SHA = "0545cfe2b0fe777e28dd712fade17db3c478637f"
+PROVED = {"id": "retry/retry-after-large-seconds", "proof": {"sdk": "python", "ref": SHA, "note": "Before the fix."}}
+
+
+class ProofTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for sdk in ("go", "python"):
+            (self.root / sdk).mkdir()
+            (self.root / sdk / "run.sh").write_text("#!/usr/bin/env bash\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_each_proof_runs_on_its_upstream_commit(self):
+        java = {"id": "auth/x", "proof": {"sdk": "java", "ref": SHA, "note": ""}}
+        entries, skipped = conf.proofs(REGISTRY, [PROVED, {"id": "auth/y"}, java], root=self.root)
+        self.assertEqual(entries, [{
+            "id": "retry/retry-after-large-seconds", "sdk": "python", "repo": "openfga/python-sdk",
+            "ref": SHA, "note": "Before the fix.",
+        }])
+        self.assertEqual(len(skipped), 1)
+        self.assertIn("java", skipped[0])
+
+    def test_unknown_sdk_fails(self):
+        with self.assertRaises(FactoryError):
+            conf.proofs(REGISTRY, [{"id": "a/b", "proof": {"sdk": "ruby", "ref": SHA}}], root=self.root)
+
+    def result(self, *statuses):
+        variants = [
+            {"variant": name, "results": [{"id": PROVED["id"], "status": status, "reasons": ["API requests: got 2, want 1"]}]}
+            for name, status in zip(("async", "sync"), statuses)
+        ]
+        return {"variants": variants}
+
+    def test_caught_when_every_client_fails(self):
+        text, caught = conf.proof_report(self.result("fail", "fail"), PROVED["id"], "python", SHA)
+        self.assertTrue(caught)
+        self.assertIn("| python (sync) |", text)
+        self.assertIn("got 2, want 1", text)
+
+    def test_not_caught_when_a_client_passes_or_nothing_ran(self):
+        self.assertFalse(conf.proof_report(self.result("fail", "pass"), PROVED["id"], "python", SHA)[1])
+        self.assertFalse(conf.proof_report(self.result("fail", "error"), PROVED["id"], "python", SHA)[1])
+        text, caught = conf.proof_report(None, PROVED["id"], "python", SHA)
+        self.assertFalse(caught)
+        self.assertIn("No result", text)
+
+
 class IssueTest(unittest.TestCase):
     def test_body_routes_as_a_lane_b_port_and_names_no_upstream_thread(self):
         req = MATRIX["port_requests"][0]

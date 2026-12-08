@@ -78,6 +78,12 @@ Monday and by hand.
 - **Manual:** pick upstream or the forks, some SDKs, a ref or some scenarios.
   A dry run is the default. Only a full run on upstream main files issues, so
   checking a port branch never opens one.
+- **Proofs, on every run:** a scenario may name a `proof`, an upstream commit
+  from before a fix. The proof job checks out that commit and runs the
+  scenario with `-require fail`. It goes red if the scenario passes there,
+  since then it cannot catch the gap it describes. A proof for an SDK without
+  an adapter waits, and the job summary says so. The proof job opens no
+  issue.
 
 The run job holds no secret and only reads. The file job runs no SDK or
 harness code. It reads the matrix as data and is the only job that can write
@@ -117,6 +123,6 @@ all on upstream main, with the API at `0ac19aac54f2`.
 - No SDK passes three settled custom-claims scenarios yet, so the factory
   cannot port them.
 
-A proof run on Python at `0545cfe2`, before `openfga/python-sdk/pull/340`,
-fails both `retry/retry-after-large-seconds` variants, and
-`-require fail` exits 0. The same scenarios pass on main.
+`retry/retry-after-large-seconds` has a proof on Python at `0545cfe2`, before
+`openfga/python-sdk/pull/340`. Both variants fail there, and the proof job
+passes. The same scenario passes on main.

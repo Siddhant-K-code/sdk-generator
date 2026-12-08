@@ -4,9 +4,11 @@ The harness in factory/conformance/harness runs the scenarios and builds the
 matrix. This script picks what to test, files the matrix's port requests as
 issues, and keeps agents away from the scenarios they are judged by.
 
-  targets  write the run matrix for factory-conformance.yml
-  issues   open a `factory:conformance` issue for each port request
-  guard    check the files a pull request changes in factory/conformance/
+  targets       write the run matrix for factory-conformance.yml
+  proofs        write the proof matrix: each scenario's known commit without the behavior
+  proof-report  summarize one proof run
+  issues        open a `factory:conformance` issue for each port request
+  guard         check the files a pull request changes in factory/conformance/
 """
 
 from __future__ import annotations
@@ -33,12 +35,14 @@ from factory_lib import (  # noqa: E402
     fork_name,
     issue_form,
     load_registry,
+    load_yaml,
     normalize_source,
     summary,
 )
 
 CONFORMANCE = "factory/conformance/"
 ADAPTERS_DIR = ROOT / "factory" / "conformance" / "adapters"
+SCENARIOS_DIR = ROOT / "factory" / "conformance" / "scenarios"
 LABEL = "factory:conformance"
 ISSUE_CAP = 5
 # Every scenario covers baseline behavior, so every port request is this kind.
@@ -80,6 +84,71 @@ def targets(registry: dict, owner: str, *, source: str = "upstream", sdks: str =
         }
         for sdk in wanted
     ]
+
+
+def load_scenarios(root: Path = SCENARIOS_DIR) -> list:
+    return [load_yaml(path) for path in sorted(root.rglob("*.yaml"))]
+
+
+def proofs(registry: dict, scenarios: list, *, root: Path = ADAPTERS_DIR) -> tuple:
+    """One entry per scenario with a proof: the upstream commit where it must fail.
+
+    Returns the entries and a note for each proof that cannot run yet.
+    """
+    have = adapter_sdks(root)
+    entries, skipped = [], []
+    for scenario in scenarios:
+        proof = scenario.get("proof")
+        if not proof:
+            continue
+        sid, sdk = scenario.get("id", "?"), proof.get("sdk", "")
+        if sdk not in registry["sdks"]:
+            raise FactoryError(f"{sid}: the proof names an unknown SDK, {sdk!r}.")
+        if sdk not in have:
+            skipped.append(f"{code(sid)}: no conformance adapter for {code(sdk)} yet, so its proof cannot run.")
+            continue
+        entries.append(
+            {
+                "id": sid,
+                "sdk": sdk,
+                "repo": registry["sdks"][sdk]["upstream"],
+                "ref": proof["ref"],
+                "note": proof.get("note", ""),
+            }
+        )
+    return entries, skipped
+
+
+def column(sdk: str, variant: str) -> str:
+    return sdk if variant in ("", "default") else f"{sdk} ({variant})"
+
+
+def proof_report(result, scenario: str, sdk: str, ref: str, note: str = "") -> tuple:
+    """Markdown for one proof run, and whether the scenario failed there as it must."""
+    lines = [f"### Proof: {code(scenario)} on {code(sdk)} at {code(ref[:12])}", ""]
+    if note:
+        lines += [note, ""]
+    rows = []
+    for variant in (result or {}).get("variants") or []:
+        for item in variant.get("results") or []:
+            if item.get("id") == scenario:
+                why = ". ".join(item.get("reasons") or []) or "-"
+                rows.append((column(sdk, variant.get("variant", "")), item.get("status", "?"), why))
+    if not rows:
+        lines.append("No result. The adapter did not finish, so read the job log.")
+        return "\n".join(lines), False
+    lines += ["| Client | Result | What the harness saw |", "|---|---|---|"]
+    for name, status, why in rows:
+        cell = why.replace("|", "\\|")
+        lines.append(f"| {name} | {CELL.get(status, status)} | {cell} |")
+    statuses = [status for _, status, _ in rows]
+    caught = all(status in ("fail", "unsupported") for status in statuses)
+    lines.append("")
+    if caught:
+        lines.append("The scenario fails on this commit, as it must. It catches the gap it describes.")
+    else:
+        lines.append("The scenario does not fail on this commit, so it cannot show it catches the gap. Fix the scenario or its proof.")
+    return "\n".join(lines), caught
 
 
 def marker(sdk: str, change_id: str) -> str:
@@ -245,6 +314,13 @@ def main(argv=None) -> int:
     picked.add_argument("--source", default="upstream")
     picked.add_argument("--sdk", default="")
     picked.add_argument("--ref", default="")
+    sub.add_parser("proofs", help="write the proof matrix")
+    reported = sub.add_parser("proof-report", help="summarize one proof run")
+    reported.add_argument("--result", type=Path, required=True)
+    reported.add_argument("--id", required=True)
+    reported.add_argument("--sdk", required=True)
+    reported.add_argument("--ref", required=True)
+    reported.add_argument("--note", default="")
     filed = sub.add_parser("issues", help="open an issue for each port request")
     filed.add_argument("--matrix", type=Path, required=True)
     filed.add_argument("--dry-run", default="true")
@@ -264,6 +340,18 @@ def main(argv=None) -> int:
             output("matrix", json.dumps({"include": entries}, separators=(",", ":")))
             summary("Conformance targets: " + ", ".join(f"{e['sdk']} at {code(e['repo'] + '@' + e['ref'])}" for e in entries))
             return 0
+        if args.command == "proofs":
+            entries, skipped = proofs(load_registry(), load_scenarios())
+            output("proofs", json.dumps({"include": entries}, separators=(",", ":")))
+            output("count", str(len(entries)))
+            picked = [f"{code(e['id'])} on {code(e['sdk'])} at {code(e['ref'][:8])}" for e in entries]
+            summary("\n".join([f"Proofs: {', '.join(picked) or 'none'}."] + [f"- {note}" for note in skipped]))
+            return 0
+        if args.command == "proof-report":
+            result = json.loads(args.result.read_text()) if args.result.is_file() else None
+            text, caught = proof_report(result, args.id, args.sdk, args.ref, args.note)
+            summary(text)
+            return 0 if caught else 1
         if args.command == "issues":
             if args.source != "upstream" or args.ref.strip() or args.only.strip() or args.sdk.strip():
                 summary("Port requests are filed only from full runs on upstream main.")
